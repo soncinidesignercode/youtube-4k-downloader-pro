@@ -1,0 +1,37 @@
+name: Gerar instalador Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Gerar app + instalador
+        run: python packaging/build_windows.py
+      - name: Testar o app empacotado
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\YouTube4KDownloaderPro\YouTube4KDownloaderPro.exe" -ArgumentList "--check" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "App empacotado falhou no --check" }
+          if (-not (Test-Path "dist\YouTube4KDownloaderPro\ffmpeg.exe")) { throw "ffmpeg.exe nao foi empacotado" }
+          if (-not (Test-Path "dist\YouTube4KDownloaderPro-Setup.exe")) { throw "Setup.exe nao foi gerado" }
+      - name: Publicar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTube4KDownloaderPro-Setup
+          path: dist/YouTube4KDownloaderPro-Setup.exe
+      - name: Criar Release com o instalador
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/YouTube4KDownloaderPro-Setup.exe
+          generate_release_notes: true
